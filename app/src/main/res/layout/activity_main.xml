@@ -46,7 +46,8 @@
         android:textColor="#526C65"
         android:fontFamily="sans-serif-medium"
         android:letterSpacing="0.05"
-        android:gravity="center" />
+        android:gravity="center"
+        android:textAlignment="center" />
 
     <Button
         android:id="@+id/btnStartTracking"

@@ -2,21 +2,25 @@ package com.example.safijogging
 
 import android.Manifest
 import android.annotation.SuppressLint
+import android.content.Intent
+import android.net.Uri
 import android.os.Bundle
+import android.provider.Settings
 import android.widget.Button
 import android.widget.TextView
-import android.widget.Toast
 import androidx.appcompat.app.AppCompatActivity
 import com.google.android.gms.location.LocationServices
 import com.google.android.gms.location.Priority
-import pub.devrel.easypermissions.AppSettingsDialog
 import pub.devrel.easypermissions.EasyPermissions
 
-class MainActivity : AppCompatActivity(), EasyPermissions.PermissionCallbacks {
+class MainActivity : AppCompatActivity(),
+    EasyPermissions.PermissionCallbacks {
 
     private lateinit var tvSuivi: TextView
     private lateinit var tvPosition: TextView
     private lateinit var btnStartTracking: Button
+
+    private var isBlocked = false
 
     companion object {
         const val RC_LOCATION = 100
@@ -31,21 +35,26 @@ class MainActivity : AppCompatActivity(), EasyPermissions.PermissionCallbacks {
         btnStartTracking = findViewById(R.id.btnStartTracking)
 
         btnStartTracking.setOnClickListener {
-            checkLocationPermission()
+            if (isBlocked) openSettings()
+            else checkLocationPermission()
         }
     }
 
     private fun checkLocationPermission() {
+
         if (EasyPermissions.hasPermissions(
-                this, Manifest.permission.ACCESS_FINE_LOCATION
-            )) {
+                this,
+                Manifest.permission.ACCESS_FINE_LOCATION
+            )
+        ) {
             startTracking()
         } else {
             EasyPermissions.requestPermissions(
                 this,
                 "SafiJogging a besoin de votre position pour suivre votre course.",
                 RC_LOCATION,
-                Manifest.permission.ACCESS_FINE_LOCATION
+                Manifest.permission.ACCESS_FINE_LOCATION,
+                Manifest.permission.ACCESS_COARSE_LOCATION
             )
         }
     }
@@ -65,44 +74,99 @@ class MainActivity : AppCompatActivity(), EasyPermissions.PermissionCallbacks {
     }
 
     override fun onPermissionsGranted(
-        requestCode: Int, perms: List<String>
+        requestCode: Int,
+        perms: List<String>
     ) {
-        if (requestCode == RC_LOCATION) startTracking()
+        if (EasyPermissions.hasPermissions(
+                this,
+                Manifest.permission.ACCESS_FINE_LOCATION
+            )
+        ) {
+            startTracking()
+        }
     }
 
     override fun onPermissionsDenied(
-        requestCode: Int, perms: List<String>
+        requestCode: Int,
+        perms: List<String>
     ) {
-        if (EasyPermissions.somePermissionPermanentlyDenied(this, perms)) {
-            AppSettingsDialog.Builder(this).build().show()
+        if (EasyPermissions.somePermissionPermanentlyDenied(
+                this, perms
+            )
+        ) {
+            isBlocked = true
+            tvSuivi.text = "Position bloquée"
+            btnStartTracking.text = "Ouvrir les paramètres"
+
+        } else {
+            tvSuivi.text = "Position refusée"
+            btnStartTracking.text = "Réessayer"
         }
+    }
 
-        Toast.makeText(
-            this,
-            "Permission refusée. Impossible d'activer le suivi.",
-            Toast.LENGTH_LONG
-        ).show()
+    private fun openSettings() {
 
-        btnStartTracking.isEnabled = false
+        val intent = Intent(
+            Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+            Uri.fromParts("package", packageName, null)
+        )
+
+        startActivity(intent)
+    }
+
+    override fun onResume() {
+        super.onResume()
+
+        if (isBlocked && EasyPermissions.hasPermissions(
+                this,
+                Manifest.permission.ACCESS_FINE_LOCATION
+            )
+        ) {
+            isBlocked = false
+            startTracking()
+        }
     }
 
     private fun startTracking() {
+
         tvSuivi.text = "Suivi activé ✅"
+        btnStartTracking.text = "Actualiser ma position"
+
         showLocation()
     }
 
     @SuppressLint("MissingPermission")
     private fun showLocation() {
+
         LocationServices.getFusedLocationProviderClient(this)
-            .getCurrentLocation(Priority.PRIORITY_HIGH_ACCURACY, null)
+            .getCurrentLocation(
+                Priority.PRIORITY_HIGH_ACCURACY,
+                null
+            )
             .addOnSuccessListener { location ->
-                tvPosition.text = if (location == null)
-                    "Position introuvable"
-                else
-                    "%.4f, %.4f".format(
+
+                if (location == null) {
+
+                    tvPosition.text = "Position introuvable"
+
+                } else {
+
+                    val safe = isInSafeZone(
                         location.latitude,
                         location.longitude
                     )
+
+                    val zone = if (safe)
+                        "Zone sécurisée"
+                    else
+                        "Hors zone"
+
+                    tvPosition.text = "%.4f, %.4f\n%s".format(
+                        location.latitude,
+                        location.longitude,
+                        zone
+                    )
+                }
             }
     }
 }
